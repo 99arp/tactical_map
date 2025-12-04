@@ -9,7 +9,18 @@
   </head>
   <body>
     <canvas id="visualizerCanvas"></canvas>
-    <canvas id="imageCanvas"></canvas>
+
+    <div class="camera-panels">
+      <div class="camera-panel">
+        <canvas id="imageCanvasOne"></canvas>
+        <div id="analysisDisplayOne"></div>
+      </div>
+      <div class="camera-panel">
+        <canvas id="imageCanvasTwo"></canvas>
+        <div id="analysisDisplayTwo"></div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

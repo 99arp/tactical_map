@@ -16,7 +16,7 @@ class ImageVisualizer {
     private targetWidth = 400;
     private targetHeight = 300;
 
-    constructor(canvasId: string, rosService: RosService) {
+    constructor(canvasId: string, rosService: RosService, eventName: string) {
         this.canvas = document.getElementById(canvasId) as HTMLCanvasElement;
         if (!this.canvas) {
             throw new Error(`Canvas with id "${canvasId}" not found`);
@@ -46,11 +46,11 @@ class ImageVisualizer {
         this.offscreenCtx = offCtx;
         this.offscreenCtx.imageSmoothingEnabled = true;
 
-        this.rosService.addEventListener('cameraImage', (ev: Event) => {
+        this.rosService.addEventListener(eventName, (ev: Event) => {
             const msg = (ev as CustomEvent<any>).detail;
 
             if (!this.loggedOnce) {
-                console.log('cameraImage msg:', msg);
+                console.log(`${eventName} msg:`, msg);
                 this.loggedOnce = true;
             }
 
