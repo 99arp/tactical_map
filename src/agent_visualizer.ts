@@ -35,6 +35,10 @@ class CanvasVisualizer {
         human: '🧑',   // your requested “third” person-styled icon
     };
 
+    private debugMode = false;
+    private droneOneGrid: { x: number; y: number }[] = []; // NEW
+    private droneTwoGrid: { x: number; y: number }[] = []; // NEW
+
     constructor(canvasId: string, rosService: RosService) {
         this.canvas = document.getElementById(canvasId) as HTMLCanvasElement;
         if (!this.canvas) {
@@ -57,6 +61,19 @@ class CanvasVisualizer {
         this.rosService.addEventListener('agentPositions', (ev: Event) => {
             const detail = (ev as CustomEvent<AgentDict>).detail;
             this.handleAgentPositions(detail);
+        });
+
+        // NEW: listen for grid updates
+        this.rosService.addEventListener('droneOneGrid', (ev: Event) => {
+            const msg = (ev as CustomEvent<any>).detail;
+            this.droneOneGrid = this.extractGridPoints(msg);
+            if (this.debugMode) this.redraw();
+        });
+
+        this.rosService.addEventListener('droneTwoGrid', (ev: Event) => {
+            const msg = (ev as CustomEvent<any>).detail;
+            this.droneTwoGrid = this.extractGridPoints(msg);
+            if (this.debugMode) this.redraw();
         });
 
         this.drawBackground();
@@ -102,6 +119,12 @@ class CanvasVisualizer {
         }
     }
 
+    // Make this public so main.ts can call it
+    setDebugMode(on: boolean) {
+        this.debugMode = on;
+        this.redraw();
+    }
+
     private redraw() {
         this.drawBackground();
 
@@ -124,6 +147,13 @@ class CanvasVisualizer {
             });
         }
 
+        // Debug-only props
+        if (this.debugMode) {
+            this.drawTrapProp(336, -303);
+            this.drawGridPoints(this.droneOneGrid, '#ff00ff'); // magenta-ish
+            this.drawGridPoints(this.droneTwoGrid, '#00ff00'); // green-ish
+        }
+
         // De‑overlap icons
         screenAgents = this.resolveMarkerOverlaps(screenAgents);
 
@@ -134,6 +164,57 @@ class CanvasVisualizer {
 
         // Draw labels
         this.layoutAndDrawLabels(screenAgents);
+    }
+
+    // NEW: simple trap marker at map coordinates (x,y)
+    private drawTrapProp(worldX: number, worldY: number) {
+        const { ctx } = this;
+
+        const x = worldX + 500;
+        const y = 1000 - (worldY + 500);
+
+        // small red square with an X
+        const size = 12;
+        ctx.save();
+        ctx.strokeStyle = '#ff0000';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.rect(x - size / 2, y - size / 2, size, size);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x - size / 2, y - size / 2);
+        ctx.lineTo(x + size / 2, y + size / 2);
+        ctx.moveTo(x + size / 2, y - size / 2);
+        ctx.lineTo(x - size / 2, y + size / 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Interpret incoming msg into [{x,y}, ...]
+    private extractGridPoints(msg: any): { x: number; y: number }[] {
+        if (!msg) return [];
+        // Flexible: support {points:[{x,y}]} or plain array [{x,y}]
+        const pts = Array.isArray(msg.points) ? msg.points : (Array.isArray(msg) ? msg : []);
+        return pts
+            .map((p: any) => ({ x: Number(p.x), y: Number(p.y) }))
+            .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+    }
+
+    private drawGridPoints(points: { x: number; y: number }[], color: string) {
+        const { ctx } = this;
+        const radius = 2;
+
+        ctx.save();
+        ctx.fillStyle = color;
+        points.forEach(p => {
+            const x = p.x + 500;
+            const y = 1000 - (p.y + 500);
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.restore();
     }
 
     private resolveMarkerOverlaps(agents: ScreenAgentState[]): ScreenAgentState[] {

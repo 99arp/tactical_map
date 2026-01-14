@@ -9,7 +9,11 @@
   </head>
   <body>
     <canvas id="visualizerCanvas"></canvas>
-
+<label style="color:white; margin:8px; display:inline-flex; align-items:center; gap:4px;">
+  <input type="checkbox" id="debugToggle" />
+  debug
+</label>
+<div class="camera-section"></div>
     <div class="camera-panels">
       <div class="camera-panel">
         <canvas id="imageCanvasOne"></canvas>
@@ -20,7 +24,11 @@
         <div id="analysisDisplayTwo"></div>
       </div>
     </div>
-
+  <div class="mission-status-wrapper">
+    <span>Mission complete:</span>
+    <span id="missionStatusCircle" class="mission-status-circle"></span>
+  </div>
+</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

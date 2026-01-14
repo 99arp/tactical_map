@@ -135,7 +135,9 @@ button:focus-visible {
   gap: 16px;
   padding: 8px;
 }
-
+.camera-section {
+  display: inline-block; /* keeps panels and status together */
+}
 .camera-panel {
   display: flex;
   flex-direction: column;   /* image above analysis */
@@ -157,6 +159,28 @@ button:focus-visible {
   border: 1px solid #666;
   min-height: 60px;
   box-sizing: border-box;
+}
+
+.mission-status-wrapper {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+
+.mission-status-circle {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #555;
+  background-color: #550000; /* default: dark red/off */
+}
+
+/* Add this class when the mission is complete */
+.mission-status-circle.complete {
+  background-color: #00c853; /* green */
+  border-color: #00c853;
 }
 
 @media (prefers-color-scheme: light) {
