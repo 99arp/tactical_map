@@ -1,0 +1,7 @@
+string agent_name
+int8 armed_state
+int8 ready_to_takeoff_state
+string landed_state
+string autopilot_state
+string issue_severity
+string issue_text

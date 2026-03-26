@@ -8,27 +8,102 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="visualizerCanvas"></canvas>
-<label style="color:white; margin:8px; display:inline-flex; align-items:center; gap:4px;">
-  <input type="checkbox" id="debugToggle" />
-  debug
-</label>
-<div class="camera-section"></div>
-    <div class="camera-panels">
-      <div class="camera-panel">
-        <canvas id="imageCanvasOne"></canvas>
-        <div id="analysisDisplayOne"></div>
+    <div id="app-root">
+      <div id="top-bar">
+        <div class="top-left">
+          <span class="app-title">Tactical Mission Map</span>
+          <span id="rosConnectionStatus" class="ros-connection-status">ROS: connecting</span>
+        </div>
+        <div class="top-right">
+          <label class="debug-toggle-label">
+            <input type="checkbox" id="debugToggle" />
+            Debug overlays
+          </label>
+          <label>
+            View:
+            <select id="viewModeSelect">
+              <option value="map">Map</option>
+              <option value="canvas">Canvas</option>
+            </select>
+          </label>
+          <label>
+            Base map:
+            <select id="baseMapSelect">
+              <option value="outdoor">ArcGIS Outdoor</option>
+              <option value="nova">ArcGIS Nova</option>
+            </select>
+          </label>
+          <div class="mission-status-wrapper">
+            <span>Mission complete:</span>
+            <span id="missionStatusCircle" class="mission-status-circle"></span>
+          </div>
+        </div>
       </div>
-      <div class="camera-panel">
-        <canvas id="imageCanvasTwo"></canvas>
-        <div id="analysisDisplayTwo"></div>
+
+      <div id="main-layout">
+        <div id="map-wrapper">
+          <div id="map-container"></div>
+          <canvas id="mapCanvas"></canvas>
+        </div>
+
+        <div id="side-panel">
+          <div class="camera-panels">
+            <div class="camera-panel">
+              <div class="camera-title">Drone One Camera</div>
+              <canvas id="imageCanvasOne"></canvas>
+              <div class="drone-dashboard" data-slot="0">
+                <div class="drone-dashboard-header">
+                  <div class="drone-dashboard-title">Drone 1 Status</div>
+                  <span class="drone-dashboard-pill" data-field="summary" data-tone="unknown">
+                    Waiting
+                  </span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Arm</span>
+                  <span class="drone-dashboard-value" data-field="arm">Unknown</span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Readiness</span>
+                  <span class="drone-dashboard-value" data-field="readiness">Waiting for MAVLink telemetry</span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Alert</span>
+                  <span class="drone-dashboard-value" data-field="alert">No active errors</span>
+                </div>
+              </div>
+              <div id="analysisDisplayOne" class="analysis-display"></div>
+            </div>
+            <div class="camera-panel">
+              <div class="camera-title">Drone Two Camera</div>
+              <canvas id="imageCanvasTwo"></canvas>
+              <div class="drone-dashboard" data-slot="1">
+                <div class="drone-dashboard-header">
+                  <div class="drone-dashboard-title">Drone 2 Status</div>
+                  <span class="drone-dashboard-pill" data-field="summary" data-tone="unknown">
+                    Waiting
+                  </span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Arm</span>
+                  <span class="drone-dashboard-value" data-field="arm">Unknown</span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Readiness</span>
+                  <span class="drone-dashboard-value" data-field="readiness">Waiting for MAVLink telemetry</span>
+                </div>
+                <div class="drone-dashboard-row">
+                  <span class="drone-dashboard-label">Alert</span>
+                  <span class="drone-dashboard-value" data-field="alert">No active errors</span>
+                </div>
+              </div>
+              <div id="analysisDisplayTwo" class="analysis-display"></div>
+            </div>
+          </div>
+          <div id="agent-details-panel" class="agent-details-panel" data-empty="true"></div>
+        </div>
       </div>
     </div>
-  <div class="mission-status-wrapper">
-    <span>Mission complete:</span>
-    <span id="missionStatusCircle" class="mission-status-circle"></span>
-  </div>
-</div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

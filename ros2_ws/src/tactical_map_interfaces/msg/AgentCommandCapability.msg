@@ -1,0 +1,4 @@
+string agent_name
+bool draggable
+string target_frame
+bool requires_altitude_prompt

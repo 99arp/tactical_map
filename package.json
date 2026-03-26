@@ -2,17 +2,33 @@
   "name": "tactical-map",
   "private": true,
   "version": "0.0.0",
+  "main": "electron/main.ts",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "dev": "concurrently -k \"npm:frontend\" \"npm:electron:dev\"",
+    "frontend": "vite",
+    "backend": "PORT=3001 bash scripts/run-backend.sh",
+    "build:ros": "bash scripts/build-ros-workspace.sh",
+    "build": "tsc && tsc -p tsconfig.node.json && vite build",
+    "electron:dev": "wait-on tcp:5173 && NODE_OPTIONS='--import tsx' ELECTRON_RENDERER_URL=http://127.0.0.1:5173 electron .",
+    "start": "npm run build && NODE_OPTIONS='--import tsx' electron .",
+    "preview": "PORT=3001 BACKEND_STATIC_DIR=dist bash scripts/run-backend.sh"
   },
   "devDependencies": {
+    "@types/node": "^25.5.0",
+    "@types/ws": "^8.18.1",
+    "concurrently": "^9.2.1",
+    "electron": "^41.0.4",
+    "tsx": "^4.21.0",
     "typescript": "~5.9.3",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "wait-on": "^9.0.4"
   },
   "dependencies": {
-    "roslib": "^2.0.0"
+    "maplibre-gl": "^5.16.0",
+    "node-mavlink": "^2.3.0",
+    "proj4": "^2.20.4",
+    "rclnodejs": "^1.8.3",
+    "ws": "^8.20.0"
   }
 }

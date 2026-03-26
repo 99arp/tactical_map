@@ -1,5 +1,5 @@
 //// filepath: /home/qnc/tactical-map/src/image_visualizer.ts
-import RosService from './ros_subscriber';
+import RosService from '../../services/ros_subscriber';
 
 class ImageVisualizer {
     private canvas: HTMLCanvasElement;
