@@ -176,7 +176,7 @@ abstract class AgentDetailsWidget {
 
     this.detailsBodyEl = document.createElement('div');
     this.detailsBodyEl.className = 'agent-details-body';
-    this.detailsBodyEl.append(commonSection, topicsSection, this.buildSpecificSection());
+    this.detailsBodyEl.append(commonSection, topicsSection);
 
     this.root.append(header, this.detailsBodyEl);
   }
@@ -201,6 +201,10 @@ abstract class AgentDetailsWidget {
   protected abstract buildSpecificSection(): HTMLElement;
 
   protected abstract updateSpecific(snapshot: AgentRuntimeSnapshot): void;
+
+  protected mountSpecificSection(section: HTMLElement) {
+    this.detailsBodyEl.append(section);
+  }
 }
 
 class DroneDetailsWidget extends AgentDetailsWidget {
@@ -210,6 +214,14 @@ class DroneDetailsWidget extends AgentDetailsWidget {
   private landedEl!: HTMLSpanElement;
   private autopilotEl!: HTMLSpanElement;
   private issueEl!: HTMLSpanElement;
+
+  constructor(
+    metadata: AgentDetailsCatalogEntry,
+    coordinateConverter: IsaacSimCoordinateConverter,
+  ) {
+    super(metadata, coordinateConverter);
+    this.mountSpecificSection(this.buildSpecificSection());
+  }
 
   protected buildSpecificSection(): HTMLElement {
     const section = document.createElement('div');
@@ -280,6 +292,14 @@ class RobotDetailsWidget extends AgentDetailsWidget {
   private backendEl!: HTMLSpanElement;
   private commandTargetEl!: HTMLSpanElement;
 
+  constructor(
+    metadata: AgentDetailsCatalogEntry,
+    coordinateConverter: IsaacSimCoordinateConverter,
+  ) {
+    super(metadata, coordinateConverter);
+    this.mountSpecificSection(this.buildSpecificSection());
+  }
+
   protected buildSpecificSection(): HTMLElement {
     const section = document.createElement('div');
     section.className = 'agent-details-section';
@@ -312,6 +332,14 @@ class HumanDetailsWidget extends AgentDetailsWidget {
   private mobilityEl!: HTMLSpanElement;
   private backendEl!: HTMLSpanElement;
   private commandTargetEl!: HTMLSpanElement;
+
+  constructor(
+    metadata: AgentDetailsCatalogEntry,
+    coordinateConverter: IsaacSimCoordinateConverter,
+  ) {
+    super(metadata, coordinateConverter);
+    this.mountSpecificSection(this.buildSpecificSection());
+  }
 
   protected buildSpecificSection(): HTMLElement {
     const section = document.createElement('div');

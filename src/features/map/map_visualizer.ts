@@ -16,6 +16,7 @@ import {
   initOverviewSourcesAndLayers,
   initTerrain,
 } from './map_layers';
+import { ensureAgentIcons } from './map_agent_icons';
 import RosService from '../../services/ros_subscriber';
 import type { AgentCommandCapability } from '../../../shared/agent_control';
 import type { AgentPositionDict } from './map_types';
@@ -99,12 +100,7 @@ class MapVisualizer {
     });
 
     this.map.on('style.load', () => {
-      initMainMapSourcesAndLayers(this.map);
-      this.terrainControlAdded = initTerrain(this.map, this.terrainControlAdded) || this.terrainControlAdded;
-      this.interactions.bindInteractionHandlers();
-      this.updateSourcesFromState();
-      this.interactions.refreshDragPreview();
-      this.updateOverviewViewportSource();
+      void this.handleMainStyleLoad();
     });
 
     this.map.on('move', () => {
@@ -112,10 +108,7 @@ class MapVisualizer {
     });
 
     this.overviewMap.on('style.load', () => {
-      initOverviewSourcesAndLayers(this.overviewMap, this.missionAreaCoordinates);
-      this.fitOverviewToMission();
-      this.updateOverviewViewportSource();
-      this.updateOverviewAgentSource();
+      void this.handleOverviewStyleLoad();
     });
 
     rosService.addEventListener('agentPositions', (event: Event) => {
@@ -139,6 +132,25 @@ class MapVisualizer {
   setDebugMode(on: boolean) {
     this.debugMode = on;
     this.requestUpdate();
+  }
+
+  private async handleMainStyleLoad() {
+    await ensureAgentIcons(this.map);
+    initMainMapSourcesAndLayers(this.map);
+    this.terrainControlAdded =
+      initTerrain(this.map, this.terrainControlAdded) || this.terrainControlAdded;
+    this.interactions.bindInteractionHandlers();
+    this.updateSourcesFromState();
+    this.interactions.refreshDragPreview();
+    this.updateOverviewViewportSource();
+  }
+
+  private async handleOverviewStyleLoad() {
+    await ensureAgentIcons(this.overviewMap);
+    initOverviewSourcesAndLayers(this.overviewMap, this.missionAreaCoordinates);
+    this.fitOverviewToMission();
+    this.updateOverviewViewportSource();
+    this.updateOverviewAgentSource();
   }
 
   private ensureOverviewContainer(mapWrapper: HTMLElement): HTMLElement {

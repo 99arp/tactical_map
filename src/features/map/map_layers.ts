@@ -1,5 +1,20 @@
 import maplibregl, { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { buildMissionAreaFeatureCollection } from './map_geojson';
+import { getAgentIconIdExpression } from './map_agent_icons';
+
+function getAgentLabelColorExpression() {
+  return [
+    'match',
+    ['get', 'type'],
+    'drone',
+    '#aaffaa',
+    'robot',
+    '#ffb3ff',
+    'human',
+    '#aaddff',
+    '#ffffff',
+  ] as any;
+}
 
 export function disableOverviewInteractions(overviewMap: MapLibreMap | null) {
   if (!overviewMap) {
@@ -42,24 +57,13 @@ export function initMainMapSourcesAndLayers(map: MapLibreMap) {
   if (!map.getLayer('agent-points')) {
     map.addLayer({
       id: 'agent-points',
-      type: 'circle',
+      type: 'symbol',
       source: 'agents',
-      paint: {
-        'circle-radius': 6,
-        'circle-color': [
-          'match',
-          ['get', 'type'],
-          'drone',
-          '#00ff00',
-          'robot',
-          '#ff00ff',
-          'human',
-          '#00ccff',
-          '#ffffff',
-        ],
-        'circle-stroke-width': 2,
-        'circle-stroke-color': '#000000',
-        'circle-opacity': 0.95,
+      layout: {
+        'icon-image': getAgentIconIdExpression(),
+        'icon-size': 1,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
   }
@@ -73,21 +77,11 @@ export function initMainMapSourcesAndLayers(map: MapLibreMap) {
         'text-field': ['get', 'name'],
         'text-font': ['Open Sans Semibold', 'Arial Unicode MS Bold'],
         'text-size': 12,
-        'text-offset': [0, 1.2],
+        'text-offset': [0, 1.35],
         'text-anchor': 'top',
       },
       paint: {
-        'text-color': [
-          'match',
-          ['get', 'type'],
-          'drone',
-          '#aaffaa',
-          'robot',
-          '#ffb3ff',
-          'human',
-          '#aaddff',
-          '#ffffff',
-        ],
+        'text-color': getAgentLabelColorExpression(),
         'text-halo-color': '#000000',
         'text-halo-width': 1,
       },
@@ -115,7 +109,7 @@ export function initMainMapSourcesAndLayers(map: MapLibreMap) {
           'human',
           '#00ccff',
           '#ffffff',
-        ],
+        ] as any,
         'line-width': 2,
         'line-opacity': 0.7,
       },
@@ -231,24 +225,13 @@ export function initOverviewSourcesAndLayers(
   if (!map.getLayer('overview-agent-points')) {
     map.addLayer({
       id: 'overview-agent-points',
-      type: 'circle',
+      type: 'symbol',
       source: 'overview-agents',
-      paint: {
-        'circle-radius': 4,
-        'circle-color': [
-          'match',
-          ['get', 'type'],
-          'drone',
-          '#00ff00',
-          'robot',
-          '#ff00ff',
-          'human',
-          '#00ccff',
-          '#ffffff',
-        ],
-        'circle-stroke-width': 1.5,
-        'circle-stroke-color': '#000000',
-        'circle-opacity': 0.95,
+      layout: {
+        'icon-image': getAgentIconIdExpression(),
+        'icon-size': 0.68,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
       },
     });
   }
