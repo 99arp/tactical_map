@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -278,8 +279,15 @@ def evaluate_mission_config(config_path, action_name):
     terrain_config = objects.get("terrain_config", {})
     camera_subscriptions = build_camera_subscriptions(objects.get("drones", []))
 
+    # Must match tree_field_dump_path() on the Isaac side: env override wins,
+    # otherwise the runtime dump sits next to the evaluated config.
+    tree_field_path = os.environ.get("TACTICAL_MAP_TREE_FIELD_PATH") or str(
+        Path(config_path).resolve().parent / "runtime_tree_field.json"
+    )
+
     return {
         "sourceConfigPath": str(config_path),
+        "treeFieldPath": tree_field_path,
         "cameraSubscriptions": camera_subscriptions,
         "agentPoseSubscriptions": topic_subscriptions(
             objects.get("drones", []), "/pose", key_name="ros_topic_identifier"

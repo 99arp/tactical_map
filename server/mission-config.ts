@@ -78,6 +78,7 @@ export type IsaacSimGeoReference = {
 
 export type IsaacSimMissionConfig = {
   sourceConfigPath?: string;
+  treeFieldPath?: string;
   cameraSubscriptions?: CameraSubscription[];
   agentPoseSubscriptions?: AgentPoseSubscription[];
   droneStatusSubscriptions?: DroneStatusSubscription[];

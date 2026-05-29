@@ -12,6 +12,7 @@ import {
   loadMissionConfigFromIsaacSim,
   type IsaacSimMissionConfig,
 } from './mission-config.ts';
+import { TreeFieldSource } from './tree_field.ts';
 import type { AgentCommandCapability, AgentTargetCommand } from '../shared/agent_control.ts';
 import {
   AGENT_CAPABILITIES_SERVICE_NAME,
@@ -40,6 +41,7 @@ const staticDir = process.env.BACKEND_STATIC_DIR
   : null;
 const cameraMinIntervalMs = Number(process.env.CAMERA_MIN_INTERVAL_MS ?? 100);
 const missionConfig = loadMissionConfigFromIsaacSim();
+const treeFieldSource = new TreeFieldSource(missionConfig.treeFieldPath);
 
 const mimeTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -511,6 +513,19 @@ const server = createServer(async (req, res) => {
 
   if (url.pathname === '/api/mission-config') {
     sendJson(res, 200, telemetryBackend.getPublicMissionConfig());
+    return;
+  }
+
+  if (url.pathname === '/api/tree-field') {
+    // Stage-local trunk centers/radii the map renders as dots; the dump path
+    // itself stays server-side.
+    const field = treeFieldSource.get();
+    sendJson(res, 200, {
+      centers: field?.centers ?? [],
+      radii: field?.radii ?? [],
+      clearanceM: field?.clearanceM ?? null,
+      canopyTopM: field?.canopyTopM ?? null,
+    });
     return;
   }
 

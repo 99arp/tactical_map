@@ -31,6 +31,32 @@ export function disableOverviewInteractions(overviewMap: MapLibreMap | null) {
 }
 
 export function initMainMapSourcesAndLayers(map: MapLibreMap) {
+  // Added before the agent layers so trunk dots render beneath agents.
+  if (!map.getSource('trees')) {
+    map.addSource('trees', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    } as any);
+  }
+
+  if (!map.getLayer('tree-points')) {
+    map.addLayer({
+      id: 'tree-points',
+      type: 'circle',
+      source: 'trees',
+      layout: {
+        visibility: 'none',
+      },
+      paint: {
+        'circle-radius': 3,
+        'circle-color': '#2e9e5b',
+        'circle-stroke-width': 1,
+        'circle-stroke-color': '#0c3b1f',
+        'circle-opacity': 0.9,
+      },
+    });
+  }
+
   if (!map.getSource('agents')) {
     map.addSource('agents', {
       type: 'geojson',

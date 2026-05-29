@@ -35,6 +35,10 @@ export function createPegasusWorldGeoReference(
 ): IsaacSimGeoReference {
   return {
     ...geoReference,
+    terrainConfig: {
+      ...geoReference.terrainConfig,
+      useUtm: false,
+    },
     runtimeTerrainOffsetMeters: {
       x: 0,
       y: 0,
@@ -42,7 +46,7 @@ export function createPegasusWorldGeoReference(
     },
     runtimeNotes: [
       ...geoReference.runtimeNotes,
-      'Pegasus/PX4 GPS uses the simulated world origin at (0,0,0), so tactical-map uses a zero XY offset when translating MAVLink GPS to stage-local coordinates.',
+      'Pegasus/PX4 GPS uses the simulated world origin at (0,0,0) and a true-north local projection, so tactical-map uses zero XY offset and disables UTM when translating MAVLink GPS to stage-local coordinates.',
     ],
   };
 }

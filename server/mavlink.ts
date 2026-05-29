@@ -205,11 +205,25 @@ export class Px4GuidedController {
   }
 
   async goToTarget(target: DroneGuidedTargetCommand, currentLocalZ: number | null) {
+    await this.prepareForFlight(target.relativeAltMeters, currentLocalZ);
+    await this.reposition(target);
+  }
+
+  // Arm + take off if needed, so a subsequent reposition is acted on in the air.
+  async prepareForFlight(relativeAltMeters: number, currentLocalZ: number | null) {
     if (!this.started) {
       await this.start();
     }
 
-    await this.ensureAirborne(target.relativeAltMeters, currentLocalZ);
+    await this.ensureAirborne(relativeAltMeters, currentLocalZ);
+  }
+
+  // Send a single guided setpoint; PX4 flies a straight line to it. A multi-leg
+  // tree-avoiding path is just a sequence of these (see MavlinkCommandBackend).
+  async reposition(target: DroneGuidedTargetCommand) {
+    if (!this.started) {
+      await this.start();
+    }
 
     const repositionCommand = new common.DoRepositionCommand(
       this.config.targetSystem,

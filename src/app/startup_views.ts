@@ -60,6 +60,13 @@ export function bindMapControls(mapVisualizer: MapVisualizer) {
       mapVisualizer.setBaseMap(baseMapSelect.value as BaseMapId);
     });
   }
+
+  const treesToggle = document.getElementById('treesToggle');
+  if (treesToggle instanceof HTMLInputElement) {
+    treesToggle.addEventListener('change', () => {
+      mapVisualizer.setTreesVisible(treesToggle.checked);
+    });
+  }
 }
 
 export function initializeCanvasView(

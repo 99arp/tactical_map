@@ -8,7 +8,6 @@ import {
 } from './mission-config.ts';
 import {
   Px4GuidedController,
-  type DroneGuidedTargetCommand,
   type DroneStatusSample,
   type DroneTelemetrySample,
 } from './mavlink.ts';
@@ -17,6 +16,8 @@ import {
   IsaacSimCoordinateConverter,
   createPegasusWorldGeoReference,
 } from '../shared/isaacsim_coordinates.ts';
+import { routeAround } from '../shared/tree_avoidance.ts';
+import { TreeFieldSource } from './tree_field.ts';
 import type {
   AgentTargetCommand,
   LocalFrameAgentTargetCommand,
@@ -34,9 +35,23 @@ const ListAgentCommandCapabilitiesType =
   'tactical_map_interfaces/srv/ListAgentCommandCapabilities' as any;
 const CommandAgentTargetType = 'tactical_map_interfaces/action/CommandAgentTarget' as any;
 
+// How close (XY metres, stage-local) the drone must get to a routed waypoint
+// before we dispatch the next leg of a tree-avoiding path.
+const WAYPOINT_ARRIVAL_RADIUS_M = Number(process.env.DRONE_WAYPOINT_ARRIVAL_RADIUS_M ?? 2.5);
+
 type CommandExecutionResult = {
   backendName: string;
   message: string;
+};
+
+// A routed leg: stage-local XY (for arrival checks) plus the PX4-frame GPS we
+// command. Altitude is constant across a path so only lat/lon vary per leg.
+type PathWaypoint = {
+  localX: number;
+  localY: number;
+  lat: number;
+  lon: number;
+  relativeAltMeters: number;
 };
 
 type CommandBackend = {
@@ -112,8 +127,16 @@ class MavlinkCommandBackend implements CommandBackend {
   private readonly statusPublisher: { publish(message: unknown): void };
   private readonly mapCoordinateConverter: IsaacSimCoordinateConverter;
   private readonly px4CoordinateConverter: IsaacSimCoordinateConverter;
+  private readonly treeFieldSource: TreeFieldSource;
   private readonly agentName: string;
+  private lastLocalX: number | null = null;
+  private lastLocalY: number | null = null;
   private lastLocalZ: number | null = null;
+  // Remaining legs of the current tree-avoiding path; [0] is the active setpoint.
+  private pathQueue: PathWaypoint[] = [];
+  // Bumped on every execute() so a slow takeoff from a superseded command can't
+  // overwrite the queue a newer command already installed.
+  private pathEpoch = 0;
 
   constructor(
     node: rclnodejs.Node,
@@ -121,10 +144,12 @@ class MavlinkCommandBackend implements CommandBackend {
     capability: AgentCommandCapability,
     mapCoordinateConverter: IsaacSimCoordinateConverter,
     px4CoordinateConverter: IsaacSimCoordinateConverter,
+    treeFieldSource: TreeFieldSource,
   ) {
     this.capability = capability;
     this.mapCoordinateConverter = mapCoordinateConverter;
     this.px4CoordinateConverter = px4CoordinateConverter;
+    this.treeFieldSource = treeFieldSource;
     this.agentName = subscription.agentName;
     this.posePublisher = node.createPublisher('geometry_msgs/msg/PoseStamped', getAgentPoseTopic(subscription.agentName));
     this.statusPublisher = node.createPublisher(
@@ -159,24 +184,95 @@ class MavlinkCommandBackend implements CommandBackend {
       command.lon,
       command.relativeAltMeters,
     );
-    const px4TargetGps = this.px4CoordinateConverter.localToGps(
-      mapLocalTarget.x,
-      mapLocalTarget.y,
-      mapLocalTarget.z,
-    );
 
-    const target: DroneGuidedTargetCommand = {
-      lat: px4TargetGps.lat,
-      lon: px4TargetGps.lon,
-      relativeAltMeters: command.relativeAltMeters,
-    };
+    const queue = this.planPath(mapLocalTarget, command.relativeAltMeters);
 
-    await this.controller.goToTarget(target, this.lastLocalZ);
+    const epoch = ++this.pathEpoch;
+    await this.controller.prepareForFlight(command.relativeAltMeters, this.lastLocalZ);
+    if (epoch !== this.pathEpoch) {
+      // A newer command arrived during takeoff; let it own the path.
+      return {
+        backendName: 'mavlink',
+        message: `Superseded guided target for ${this.agentName}`,
+      };
+    }
+
+    this.pathQueue = queue;
+    await this.repositionToFront();
 
     return {
       backendName: 'mavlink',
-      message: `Dispatched guided target for ${this.agentName}`,
+      message:
+        queue.length > 1
+          ? `Following ${queue.length}-leg path around trees for ${this.agentName}`
+          : `Dispatched guided target for ${this.agentName}`,
     };
+  }
+
+  // Build the leg queue from the current target, routing around trunks when the
+  // tree field is known and the drone is flying below the canopy. Falls back to
+  // a single straight leg (today's behaviour) otherwise.
+  private planPath(
+    target: { x: number; y: number; z: number },
+    relativeAltMeters: number,
+  ): PathWaypoint[] {
+    const toWaypoint = (x: number, y: number): PathWaypoint => {
+      const gps = this.px4CoordinateConverter.localToGps(x, y, target.z);
+      return { localX: x, localY: y, lat: gps.lat, lon: gps.lon, relativeAltMeters };
+    };
+
+    const straight = [toWaypoint(target.x, target.y)];
+
+    const field = this.treeFieldSource.get();
+    if (
+      !field ||
+      relativeAltMeters >= field.canopyTopM ||
+      this.lastLocalX == null ||
+      this.lastLocalY == null
+    ) {
+      return straight;
+    }
+
+    const waypoints = routeAround(
+      { x: this.lastLocalX, y: this.lastLocalY },
+      { x: target.x, y: target.y },
+      field.centers,
+      field.radii,
+      { clearance: field.clearanceM, margin: field.marginM },
+    );
+
+    return waypoints.length > 0 ? waypoints.map((p) => toWaypoint(p.x, p.y)) : straight;
+  }
+
+  private async repositionToFront(): Promise<void> {
+    const wp = this.pathQueue[0];
+    if (!wp) {
+      return;
+    }
+    await this.controller.reposition({
+      lat: wp.lat,
+      lon: wp.lon,
+      relativeAltMeters: wp.relativeAltMeters,
+    });
+  }
+
+  // Telemetry-driven leg advance: once the drone reaches the active waypoint,
+  // drop it and command the next one (mirrors the ground controllers' queue).
+  private advancePath(localX: number, localY: number): void {
+    const wp = this.pathQueue[0];
+    if (!wp) {
+      return;
+    }
+    if (Math.hypot(localX - wp.localX, localY - wp.localY) > WAYPOINT_ARRIVAL_RADIUS_M) {
+      return;
+    }
+    this.pathQueue.shift();
+    if (this.pathQueue.length === 0) {
+      return;
+    }
+    void this.repositionToFront().catch((error) => {
+      console.warn(`Failed to advance waypoint for ${this.agentName}:`, error);
+    });
   }
 
   async stop() {
@@ -190,7 +286,10 @@ class MavlinkCommandBackend implements CommandBackend {
       telemetry.absoluteAltMeters,
     );
 
+    this.lastLocalX = localPosition.x;
+    this.lastLocalY = localPosition.y;
     this.lastLocalZ = localPosition.z;
+    this.advancePath(localPosition.x, localPosition.y);
     this.posePublisher.publish({
       header: {
         frame_id: 'map',
@@ -228,6 +327,7 @@ class TacticalMapControlAdapter {
   private readonly missionConfig: IsaacSimMissionConfig;
   private readonly coordinateConverter: IsaacSimCoordinateConverter;
   private readonly px4CoordinateConverter: IsaacSimCoordinateConverter;
+  private readonly treeFieldSource: TreeFieldSource;
   private readonly backends = new Map<string, CommandBackend>();
   private readonly capabilities: AgentCommandCapability[];
   private node: rclnodejs.Node | null = null;
@@ -239,6 +339,7 @@ class TacticalMapControlAdapter {
     this.px4CoordinateConverter = new IsaacSimCoordinateConverter(
       createPegasusWorldGeoReference(missionConfig.geoReference),
     );
+    this.treeFieldSource = new TreeFieldSource(missionConfig.treeFieldPath);
     this.capabilities = missionConfig.controlCapabilities ?? [];
   }
 
@@ -334,6 +435,7 @@ class TacticalMapControlAdapter {
           capability,
           this.coordinateConverter,
           this.px4CoordinateConverter,
+          this.treeFieldSource,
         ),
       );
     }

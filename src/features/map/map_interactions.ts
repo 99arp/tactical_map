@@ -1,8 +1,12 @@
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import DroneAltitudePrompt from './drone_altitude_prompt';
 import { buildDragPreviewFeatureCollection } from './map_geojson';
-import { IsaacSimCoordinateConverter } from '../../mission/isaacsim_mission';
+import {
+  IsaacSimCoordinateConverter,
+  type TreeFieldResponse,
+} from '../../mission/isaacsim_mission';
 import RosService from '../../services/ros_subscriber';
+import { routeAround } from '../../../shared/tree_avoidance';
 import type { AgentCommandCapability } from '../../../shared/agent_control';
 import type { AgentState, DragState } from './map_types';
 
@@ -16,6 +20,7 @@ type MapInteractionControllerOptions = {
   controlCapabilitiesByAgent: Map<string, AgentCommandCapability>;
   getAgent: (agentName: string) => AgentState | undefined;
   markTrailVisible: (agentName: string) => void;
+  getTreeField: () => TreeFieldResponse | null;
   onAgentInspect?: (agentName: string) => void;
   onRequestUpdate: () => void;
 };
@@ -29,6 +34,7 @@ export class MapInteractionController {
   private readonly controlCapabilitiesByAgent: Map<string, AgentCommandCapability>;
   private readonly getAgent: (agentName: string) => AgentState | undefined;
   private readonly markTrailVisible: (agentName: string) => void;
+  private readonly getTreeField: () => TreeFieldResponse | null;
   private readonly onAgentInspect?: (agentName: string) => void;
   private readonly onRequestUpdate: () => void;
   private readonly commandStatusEl: HTMLDivElement;
@@ -45,6 +51,7 @@ export class MapInteractionController {
     this.controlCapabilitiesByAgent = options.controlCapabilitiesByAgent;
     this.getAgent = options.getAgent;
     this.markTrailVisible = options.markTrailVisible;
+    this.getTreeField = options.getTreeField;
     this.onAgentInspect = options.onAgentInspect;
     this.onRequestUpdate = options.onRequestUpdate;
     this.commandStatusEl = this.ensureCommandStatusElement(options.mapWrapper);
@@ -290,11 +297,13 @@ export class MapInteractionController {
       agent.position.y,
       agent.position.z,
     );
+    const targetLocal = this.coordinateConverter.latLonToLocal(lat, lon, currentGps.alt);
+    let relativeAltMeters: number | null = null;
 
     try {
       if (capability.targetFrame === 'wgs84') {
         const defaultHeightMeters = Math.max(10, Math.round(Math.max(agent.position.z, 0)));
-        let relativeAltMeters = defaultHeightMeters;
+        relativeAltMeters = defaultHeightMeters;
 
         if (capability.requiresAltitudePrompt) {
           const response = await this.droneAltitudePrompt.request(agentName, defaultHeightMeters);
@@ -319,7 +328,6 @@ export class MapInteractionController {
           relativeAltMeters,
         });
       } else {
-        const targetLocal = this.coordinateConverter.latLonToLocal(lat, lon, currentGps.alt);
         await this.rosService.publishAgentTarget(agentName, {
           frame: 'isaacsim_local',
           x: targetLocal.x,
@@ -329,7 +337,13 @@ export class MapInteractionController {
       }
 
       this.markTrailVisible(agentName);
-      this.setCommandStatus(`Sent target to ${agentName}`, 'success', 3500);
+      const note = this.describeRouting(
+        agentName,
+        { x: agent.position.x, y: agent.position.y },
+        { x: targetLocal.x, y: targetLocal.y },
+        relativeAltMeters,
+      );
+      this.setCommandStatus(note.message, note.tone, note.autoClearMs);
     } catch (error) {
       this.setCommandStatus(
         `Failed to send ${agentName} target: ${error instanceof Error ? error.message : String(error)}`,
@@ -340,6 +354,59 @@ export class MapInteractionController {
       this.cancelDrag(true);
       this.onRequestUpdate();
     }
+  }
+
+  // Re-run the shared trunk router to tell the operator whether the agent can
+  // head straight there. Exact for drones (same clearance the server uses);
+  // approximate for ground agents, which route with their own clearance.
+  private describeRouting(
+    agentName: string,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    relativeAltMeters: number | null,
+  ): { message: string; tone: CommandStatusTone; autoClearMs: number } {
+    const sent = {
+      message: `Sent target to ${agentName}`,
+      tone: 'success' as CommandStatusTone,
+      autoClearMs: 3500,
+    };
+
+    const field = this.getTreeField();
+    if (!field || field.centers.length === 0) {
+      return sent;
+    }
+
+    // Drones above the canopy fly straight, matching the server's altitude gate.
+    if (
+      relativeAltMeters != null &&
+      field.canopyTopM != null &&
+      relativeAltMeters >= field.canopyTopM
+    ) {
+      return sent;
+    }
+
+    const clearance = field.clearanceM ?? 0.5;
+    const route = routeAround(from, to, field.centers, field.radii, { clearance });
+    const last = route[route.length - 1];
+    const reachedGoal = last != null && Math.hypot(last.x - to.x, last.y - to.y) < 1e-3;
+
+    if (!reachedGoal) {
+      return {
+        message: `${agentName}: can't reach there (blocked by trees) — going as close as possible`,
+        tone: 'info',
+        autoClearMs: 6000,
+      };
+    }
+
+    if (route.length > 1) {
+      return {
+        message: `${agentName}: no direct path — routing around trees`,
+        tone: 'info',
+        autoClearMs: 6000,
+      };
+    }
+
+    return sent;
   }
 
   private findAgentNameAtPoint(point: { x: number; y: number }) {

@@ -4,6 +4,7 @@ import type { AgentDetailsCatalogEntry } from '../../shared/agent_details';
 import { AGENT_TARGET_ACTION_NAME } from '../../shared/control_contract';
 
 const MISSION_CONFIG_URL = '/api/mission-config';
+const TREE_FIELD_URL = '/api/tree-field';
 const WGS84_PROJECTION = 'WGS84';
 const EARTH_RADIUS_M = 6378137.0;
 
@@ -141,6 +142,36 @@ export function loadIsaacSimMissionConfig(): Promise<IsaacSimMissionConfig> {
   }
 
   return missionConfigPromise;
+}
+
+// Stage-local trunk centers dumped by Isaac Sim; the map converts them to
+// lat/lon for display. Resolves to an empty field if the dump is unavailable.
+export type TreeFieldResponse = {
+  centers: Array<{ x: number; y: number }>;
+  radii: number[];
+  // Routing clearance and canopy top from the spawn dump; null when unavailable.
+  clearanceM: number | null;
+  canopyTopM: number | null;
+};
+
+export function loadTreeField(): Promise<TreeFieldResponse> {
+  return fetch(TREE_FIELD_URL, { cache: 'no-store' })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`GET ${TREE_FIELD_URL} failed with status ${response.status}`);
+      }
+      const data = (await response.json()) as Partial<TreeFieldResponse>;
+      return {
+        centers: data.centers ?? [],
+        radii: data.radii ?? [],
+        clearanceM: data.clearanceM ?? null,
+        canopyTopM: data.canopyTopM ?? null,
+      };
+    })
+    .catch((error) => {
+      console.warn('Failed to load tree field:', error);
+      return { centers: [], radii: [], clearanceM: null, canopyTopM: null };
+    });
 }
 
 function utmZoneFromLon(lon: number): number {

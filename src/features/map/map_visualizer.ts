@@ -1,5 +1,9 @@
 import maplibregl, { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import { IsaacSimCoordinateConverter } from '../../mission/isaacsim_mission';
+import {
+  IsaacSimCoordinateConverter,
+  loadTreeField,
+  type TreeFieldResponse,
+} from '../../mission/isaacsim_mission';
 import { defaultBaseMapId, getBaseMapStyle } from './map_config';
 import type { BaseMapId } from './map_config';
 import { MapAgentStore } from './map_agent_store';
@@ -39,6 +43,12 @@ class MapVisualizer {
   private rafPending = false;
   private didInitialCenter = false;
   private debugMode = false;
+  private treesVisible = false;
+  private treeField: TreeFieldResponse | null = null;
+  private treeFeatures: { type: 'FeatureCollection'; features: any[] } = {
+    type: 'FeatureCollection',
+    features: [],
+  };
 
   constructor(
     containerId: string,
@@ -95,6 +105,7 @@ class MapVisualizer {
       controlCapabilitiesByAgent: this.controlCapabilitiesByAgent,
       getAgent: (agentName) => this.agentStore.getAgent(agentName),
       markTrailVisible: (agentName) => this.agentStore.markTrailVisible(agentName),
+      getTreeField: () => this.treeField,
       onAgentInspect,
       onRequestUpdate: () => this.requestUpdate(),
     });
@@ -117,6 +128,8 @@ class MapVisualizer {
         this.requestUpdate();
       }
     });
+
+    void this.loadTrees();
   }
 
   setBaseMap(id: BaseMapId) {
@@ -134,6 +147,42 @@ class MapVisualizer {
     this.requestUpdate();
   }
 
+  setTreesVisible(on: boolean) {
+    this.treesVisible = on;
+    if (this.map.getLayer('tree-points')) {
+      this.map.setLayoutProperty('tree-points', 'visibility', on ? 'visible' : 'none');
+    }
+  }
+
+  private async loadTrees() {
+    const field = await loadTreeField();
+    this.treeField = field;
+    this.treeFeatures = {
+      type: 'FeatureCollection',
+      features: field.centers.map((center) => {
+        const { lat, lon } = this.coordinateConverter.localToLatLon(center.x, center.y);
+        return {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lon, lat] },
+          properties: {},
+        };
+      }),
+    };
+    this.applyTreeData();
+  }
+
+  private applyTreeData() {
+    const source = this.map.getSource('trees') as GeoJSONSource | undefined;
+    source?.setData(this.treeFeatures as any);
+    if (this.map.getLayer('tree-points')) {
+      this.map.setLayoutProperty(
+        'tree-points',
+        'visibility',
+        this.treesVisible ? 'visible' : 'none',
+      );
+    }
+  }
+
   private async handleMainStyleLoad() {
     await ensureAgentIcons(this.map);
     initMainMapSourcesAndLayers(this.map);
@@ -141,6 +190,7 @@ class MapVisualizer {
       initTerrain(this.map, this.terrainControlAdded) || this.terrainControlAdded;
     this.interactions.bindInteractionHandlers();
     this.updateSourcesFromState();
+    this.applyTreeData();
     this.interactions.refreshDragPreview();
     this.updateOverviewViewportSource();
   }
